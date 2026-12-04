@@ -8,35 +8,38 @@ causal: it uses only candles already received.
 
 ## Entry
 
-Per asset the bot tracks a fast EMA (10) and a slow EMA (32) of closes. It
-buys 25% of total holdings when all of these hold:
+The bot holds at most one position at a time, sized at 100% of holdings. It
+buys an asset when both of these hold:
 
-- the fast EMA is above the slow EMA by more than 0.3%,
-- the close is above the slow EMA,
-- the slow EMA is higher than it was 16 steps ago (the trend itself rises),
-- total exposure stays under 90% of holdings, the asset is not in cooldown,
-  and the window is not in its last 10 steps.
+- the close sits at least 2% below the highest close of the last 64 steps,
+- the close has bounced back above a 5-step EMA, so the dip has stopped
+  falling rather than still sliding.
+
+The 64-step high at entry is remembered as the recovery target. Entries
+need at least 32 candles of history, respect an 8-step cooldown after a
+stop exit, and stop in the window's last 6 steps.
 
 ## Exit
 
-The whole position is sold when any of these fires (after at least 4 steps
-held):
+The whole position is sold when any of these fires:
 
-- the fast EMA falls below the slow EMA,
-- the close breaks the lowest close of the last 32 steps,
-- the close falls 4.5% below the position's peak close (trailing stop),
-- total equity falls 5% below its peak (drawdown guard; entries then pause).
+- the close recovers to the entry's 64-step high while slipping back below
+  the 32-step EMA — the recovery is done, and that asset is not bought
+  again this window,
+- the close falls 5% below the position's peak close (trailing stop),
+- total equity falls 6% below its peak (drawdown guard; entries then pause).
 
-After an exit the asset cools down for 12 steps before it can be bought
-again.
+A leftover position worth under 1% of holdings — rounding dust from a 100%
+sell — counts as flat, so it never blocks the next entry.
 
 ## Why this shape
 
 The score is final BTC times one minus the worst drawdown, so a deep dip
-taxes the whole result. The bot therefore trades rarely (single-digit to
-low-double-digit filled trades on the practice window), sizes each entry at
-a quarter of holdings, and lets the trailing stop and equity guard cut
-losers before a dip deepens. It was evaluated causally on the practice
-window in blocks, with doubled fees, and on a mirrored (down-trend) version
-of the window; the chosen parameters sit in a flat neighbourhood of those
-tests rather than at a single optimum.
+taxes the whole result. The bot therefore waits for a real dip before
+committing, commits fully once the dip turns, and leaves either when the
+recovery completes or when the trailing stop says the dip was a slide.
+On the practice window it makes 3 filled trades. It was evaluated causally
+in fresh-start blocks, with doubled fees, and on a mirrored (down-trend)
+version of the window; the chosen parameters sit in a flat neighbourhood
+of those tests (nearby dip depths, lookbacks, stops and cooldowns score
+within a few hundredths) rather than at a single optimum.
